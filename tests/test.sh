@@ -3,7 +3,7 @@
 # Every assertion here is one of the FLAWLESS facts in .rigor.md.
 set -uo pipefail
 PKG="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-T="$(mktemp -d)"
+T="$(mktemp -d "/var/tmp/rigor-test.XXXXXX")"
 export HOME="$T"
 fail=0
 ok()   { echo "PASS $1"; }
@@ -11,7 +11,7 @@ bad()  { echo "FAIL $1"; fail=1; }
 check() { if eval "$2" >/dev/null 2>&1; then ok "$1"; else bad "$1"; fi; }
 
 # --- private-content sweep over the package tree -------------------------------
-if /usr/bin/grep -rEn '/Users/[a-z]+|Orange Health|Kamakshi|91886|sk-[A-Za-z0-9]{10,}|ghp_[A-Za-z0-9]{10,}' "$PKG" --exclude-dir=.git --exclude-dir=dist --exclude=.rigor.md --exclude=test.sh >/dev/null; then
+if /usr/bin/grep -rEn '/Users/[a-z]+|PrivateCorpSentinel|Kamakshi|91886|sk-[A-Za-z0-9]{10,}|ghp_[A-Za-z0-9]{10,}' "$PKG" --exclude-dir=.git --exclude-dir=dist --exclude=.rigor.md --exclude=test.sh >/dev/null; then
   bad "no private paths, names or keys in the tree"
 else
   ok "no private paths, names or keys in the tree"

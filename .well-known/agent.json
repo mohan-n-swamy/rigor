@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "name": "rigor",
+  "title": "Rigor v2 \u2014 Pre-Work Specification & Stop-Time Evidence Gates",
+  "description": "Pre-work specification gate, executable checklist runner (.rigor.receipt.tsv), and Stop-time evidence verifier for Claude Code and AI coding agents.",
+  "license": "MIT",
+  "url": "https://mohan-n-swamy.github.io/repos/rigor/",
+  "repository": "https://github.com/mohan-n-swamy/rigor",
+  "documentationUrl": "https://mohan-n-swamy.github.io/repos/rigor/llms-full.txt",
+  "llmsTxtUrl": "https://mohan-n-swamy.github.io/repos/rigor/llms.txt",
+  "aiManifestUrl": "https://mohan-n-swamy.github.io/repos/rigor/ai-manifest.json",
+  "capabilities": [
+    "`hooks/rigor-gate.sh` blocking the 3rd distinct edited file without a validated `.rigor.md`.",
+    "**New in v2 \u2014 `bin/rigor-run`:** Executes every backtick command in `\u00a71 FLAWLESS` and `\u00a72 MUST NOT` and writes a SHA-bound `.rigor.receipt.tsv`.",
+    "**New in v2 \u2014 `canon/EVIDENCE-DOCTRINE.md`:** V1-V14 rules for provenance, broken-fixture gate testing, and closed mechanism loops.",
+    "`hooks/evidence-gate.sh` Stop hook blocking unbacked completion claims, paired with `canon/PONYTAIL.md` anti-bloat discipline."
+  ],
+  "keywords": [
+    "claude-code",
+    "ai-agents",
+    "agent-harness",
+    "software-quality",
+    "verification",
+    "tdd",
+    "context-engineering",
+    "developer-tools",
+    "cli",
+    "claude-hooks"
+  ]
+}
