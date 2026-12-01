@@ -1,0 +1,311 @@
+#!/usr/bin/env python3
+"""rigor-run — execute a .rigor.md's checks and write a receipt nobody types by hand.
+
+    rigor-run PATH/.rigor.md                  run every AUTO check in §1 FLAWLESS and §2 MUST NOT
+    rigor-run PATH/.rigor.md --list           show the parsed items, run nothing
+    rigor-run PATH/.rigor.md --sign ID FILE   record evidence for a HUMAN/REVIEW item (FILE must exist)
+
+Grammar (one source, the template ~/.claude/templates/rigor.md):
+  §1  "- F1 fact — `command`"              the last backtick span on the line is the check
+  §2  "| 3 | condition | why | `command` |"   same, on every must-not row or bullet (a short
+      first cell is the ID; other rows get NR<n>, bullets NB<n>; none is dropped)
+  A check that starts with HUMAN or REVIEW is not executed; it needs --sign with an
+  evidence file. UNRUN is recorded as open. A requirement with no check at all is
+  UNCHECKED and open: it never silently disappears. Everything else is AUTO and runs
+  under bash in the .rigor.md's directory, stdin closed, one timeout per check.
+  Only the answers are read: the text above "## Run log".
+
+Receipt: .rigor.receipt.tsv beside the .rigor.md (or in $RIGOR_RUN_OUT; checks run in
+$RIGOR_RUN_CWD when set). skill-check.py sets RIGOR_RUN_OUT so REVIEW sign-offs for a skill
+land under ~/.claude/state/skills/SESSION/SKILL/. Its first line carries the sha256 of
+the answers and the run's start time; each row carries its check's hash. Editing the
+answers or the work after the run makes it stale. modules/rigor-receipt.sh imports
+items() from this file to know what a complete receipt must contain; it never runs a check.
+
+Exit: 0 all AUTO pass and every HUMAN/REVIEW item signed · 1 anything failed or open · 2 usage/parse error.
+"""
+import csv, hashlib, os, re, subprocess, sys, time
+from pathlib import Path
+
+SPAN = re.compile(r"`([^`]+)`")
+KINDS = ("HUMAN", "REVIEW", "UNRUN", "UNCHECKED")
+BULLET = re.compile(r"^\s*(?:[-*]|\d+[.)])\s+(?!\[[ xX]\])")   # §4's "- [ ]" boxes are not §1 facts
+LEAD = re.compile(r"^\s*(?:[-*]|\d+[.)])\s+(?:\[[ xX]\]\s+)?")
+
+
+def sha(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def answers(text):
+    # Everything above "## Run log". Appending to the log is the method, not a change
+    # of answers. Checks are parsed from and hashed over this same region.
+    return re.split(r"^## Run log", text, maxsplit=1, flags=re.M)[0]
+
+
+def answers_sha(text):
+    return hashlib.sha256(answers(text).encode()).hexdigest()
+
+
+def check_hash(check):
+    return hashlib.sha256(check.encode()).hexdigest()[:16]
+
+
+def section(text, start, end):
+    m = re.search(rf"^## {start}\..*?$(.*?)(?=^## {end}\.|\Z)", text, re.S | re.M)
+    return m.group(1) if m else ""
+
+
+def doctrine_items(text, notices=None):
+    if re.search(r'^Rules cited:\s*none\s*$', answers(text), re.M | re.I):
+        return []
+    data = Path(__file__).resolve().parents[2] / ".agents/golden-rules/review-questions.tsv"
+    if not data.is_file():
+        return []
+    try:
+        with data.open(newline="") as f:
+            reader = csv.DictReader(f, delimiter="\t")
+            if reader.fieldnames != ["id", "doctrine_file", "quote", "question"]:
+                raise ValueError("invalid columns")
+            rows = list(reader)
+        ids = [r["id"] for r in rows]
+        if not rows or len(ids) != len(set(ids)) or any(
+            not re.fullmatch(r"[A-Z]+(?:-?[A-Za-z0-9]+)+", r["id"] or "")
+            or not all(r.values()) or None in r or not r["question"].startswith("REVIEW: ")
+            for r in rows
+        ):
+            raise ValueError("empty, duplicate or malformed rule rows")
+    except (OSError, UnicodeError, csv.Error, ValueError, TypeError) as e:
+        raise ValueError(f"cited-rule REVIEW lookup failed: {data}: {e}; "
+                         "restore/regenerate review-questions.tsv (source: ~/.agents/RIGOR-ALGORITHM.md)") from e
+    dispositions = data.with_name("rule-dispositions.tsv")
+    try:
+        with dispositions.open(newline="") as f:
+            reader = csv.DictReader(f, delimiter="\t")
+            if reader.fieldnames != ["id", "verdict", "home"]:
+                raise ValueError("invalid columns")
+            other = list(reader)
+        other_ids = [r["id"] for r in other]
+        if not other or len(other_ids) != len(set(other_ids)) or set(ids) & set(other_ids) or any(
+            not re.fullmatch(r"[A-Z]+(?:-?[A-Za-z0-9]+)+", r["id"] or "")
+            or not all(r.values()) or None in r
+            or r["verdict"] not in ("AUTO", "HUMAN", "COVERED", "RETIRE", "ALIAS") for r in other
+        ):
+            raise ValueError("empty, duplicate or malformed disposition rows")
+        if any(r["verdict"] == "ALIAS" and r["home"] not in ids for r in other):
+            raise ValueError("alias target is not a REVIEW rule")
+    except (OSError, UnicodeError, csv.Error, ValueError, TypeError) as e:
+        raise ValueError(f"cited-rule disposition lookup failed: {dispositions}: {e}; "
+                         "restore/regenerate rule-dispositions.tsv (source: ~/.agents/RIGOR-ALGORITHM.md)") from e
+    known = {r["id"]: r for r in rows + other}
+    text = answers(text)
+    lines = re.findall(r"^Rules cited:[ \t]*(.*)$", text, re.M)
+    if not lines:
+        mentioned = sorted(i for i in known if re.search(
+            r"(?<![\w./\\:~-])" + re.escape(i) + r"(?![\w/\\~-]|\.[\w/\\])", text))
+        if notices is not None:
+            notices.append("hint: no Rules cited: line; known IDs mentioned: "
+                           + (", ".join(mentioned) or "none")
+                           + "; add Rules cited: <chosen IDs> or Rules cited: none")
+        return []
+    if len(lines) != 1:
+        raise ValueError("expected one Rules cited: line, found " + str(len(lines)))
+    value = lines[0].strip()
+    if value == "none":
+        return []
+    listed = list(dict.fromkeys(i.strip() for i in value.split(",")))
+    if not value or "" in listed:
+        raise ValueError("Rules cited: requires comma-separated IDs or none")
+    unknown = [i for i in listed if i not in known]
+    if unknown:
+        raise ValueError("unknown Rules cited ID(s): " + ", ".join(unknown))
+    out = []
+    resolved = set()
+    for ident in listed:
+        row = known[ident]
+        if row.get("verdict") == "ALIAS":
+            ident = row["home"]
+            row = known[ident]
+        if ident in resolved:
+            continue
+        resolved.add(ident)
+        if "question" in row:
+            out.append(("DR:" + ident, row["question"]))
+        elif notices is not None:
+            notices.append(f"{ident}: {row['verdict']}; enforcement home (triage): {row['home']}"
+                           + ("; retired; follow the superseder" if row['verdict'] == "RETIRE" else ""))
+    return out
+
+
+def items(text, *, doctrine=True, notices=None):
+    """(id, check) for every requirement in §1 FLAWLESS and §2 MUST NOT."""
+    if re.search(r"^## Run log.*?^## [0-6]\.", text, re.S | re.M):
+        raise ValueError("'## Run log' must be the last section: checks below it would sit outside the answers")
+    text = answers(text)
+    out = []
+    s1 = section(text, 1, 2)
+    s1 = s1.split("FLAWLESS", 1)[1] if "FLAWLESS" in s1 else s1
+    n = 0
+    for line in s1.splitlines():
+        if not LEAD.match(line):          # every §1 bullet is a requirement, checkbox or not
+            continue
+        n += 1
+        m = re.match(r"(F\d+)\b", LEAD.sub("", line))
+        spans = SPAN.findall(line)
+        out.append((m.group(1) if m else f"F{n}", spans[-1].strip() if spans else "UNCHECKED: " + line.strip()[:160]))
+    s2 = section(text, 2, 3)
+    s2 = s2.split("MUST NOT", 1)[1] if "MUST NOT" in s2 else ""
+    b = rw = 0
+    for line in s2.splitlines():
+        m = re.match(r"^\|\s*(?:¬|not-)?([A-Za-z]?[A-Za-z0-9-]{0,8})\s*\|", line)
+        cells = [c.strip() for c in line.strip().strip("|").split("|")] if line.lstrip().startswith("|") else []
+        if cells and (cells[0] in ("#", "") or all(re.fullmatch(r":?-{2,}:?", c) for c in cells if c)):
+            continue                      # header and separator rows
+        if m and m.group(1):
+            iid = f"N{m.group(1)}" if m.group(1)[0].isdigit() else m.group(1)
+        elif cells and cells[0]:                       # a row with a long label is still a requirement
+            rw += 1
+            iid = f"NR{rw}"
+        elif LEAD.match(line):                         # bullets, checkbox or not
+            b += 1
+            iid = f"NB{b}"
+        else:
+            continue
+        spans = SPAN.findall(line)
+        bare = re.search(r"\b(HUMAN|REVIEW|UNRUN)\b(.*)$", line)
+        if spans:
+            check = spans[-1].strip()
+        elif bare:
+            check = f"{bare.group(1)}: {bare.group(2).strip(' |:')}"
+        else:
+            check = "UNCHECKED: " + line.strip()[:160]
+        out.append((iid, check))
+    if doctrine:
+        out.extend(doctrine_items(text, notices))
+    return out
+
+
+def kind(check):
+    word = re.match(r"^([A-Z]+)\b", check)
+    return word.group(1) if word and word.group(1) in KINDS else "AUTO"
+
+
+def clean(s, n=200):
+    return re.sub(r"[\t\r\n]+", " ", s).strip()[-n:]
+
+
+def out_dir(rigor):
+    return Path(os.environ.get("RIGOR_RUN_OUT") or rigor.parent)
+
+
+def signoffs(rigor):
+    f = out_dir(rigor) / ".rigor.signoffs.tsv"
+    got = {}
+    if f.exists():
+        for line in f.read_text().splitlines():
+            parts = line.split("\t")
+            if len(parts) >= 4:
+                got[(parts[0], parts[1])] = (parts[2], parts[3])
+    return got
+
+
+def signed(rigor, iid, check, table):
+    key = (iid, check_hash(check))
+    if key not in table:
+        return ""
+    ev, ev_sha = table[key]
+    p = Path(os.path.expanduser(ev))
+    p = p if p.is_absolute() else rigor.parent / p
+    return str(p) if p.is_file() and p.stat().st_size > 0 and sha(p)[:16] == ev_sha else ""
+
+
+def main(argv, *, doctrine=True):
+    if not argv or argv[0] in ("-h", "--help"):
+        print(__doc__)
+        return 2
+    rigor = Path(argv[0]).expanduser().resolve()
+    if not rigor.is_file():
+        print(f"rigor-run: no such file: {rigor}", file=sys.stderr)
+        return 2
+    text = rigor.read_text()                      # one snapshot: parse, run and hash the same answers
+    try:
+        notices = []
+        parsed = items(text, doctrine=doctrine, notices=notices)
+        for notice in notices:
+            print("rigor-run: " + notice, file=sys.stderr)
+    except ValueError as e:
+        print(f"rigor-run: {e}", file=sys.stderr)
+        return 2
+    if not parsed:
+        print("rigor-run: no checks found in §1 FLAWLESS or §2 MUST NOT — nothing to run is a finding, not a pass", file=sys.stderr)
+        return 2
+
+    if argv[1:2] == ["--list"]:
+        for iid, check in parsed:
+            print(f"{iid}\t{kind(check)}\t{check}")
+        return 0
+
+    if argv[1:2] == ["--sign"]:
+        if len(argv) < 4:
+            print("usage: rigor-run PATH --sign ID EVIDENCE_FILE", file=sys.stderr)
+            return 2
+        iid, ev = argv[2], argv[3]
+        match = [c for i, c in parsed if i == iid]
+        if not match or kind(match[0]) not in ("HUMAN", "REVIEW"):
+            print(f"rigor-run: {iid} is not a HUMAN or REVIEW item", file=sys.stderr)
+            return 2
+        p = Path(os.path.expanduser(ev))
+        p = p if p.is_absolute() else rigor.parent / p
+        if not p.is_file() or p.stat().st_size == 0:
+            print(f"rigor-run: evidence file missing or empty: {ev} — a sign-off without evidence is a hand-typed PASS", file=sys.stderr)
+            return 2
+        with open(out_dir(rigor) / ".rigor.signoffs.tsv", "a") as f:
+            f.write(f"{iid}\t{check_hash(match[0])}\t{p}\t{sha(p)[:16]}\t{time.strftime('%Y-%m-%dT%H:%M:%S')}\n")
+        print(f"signed {iid} with {p}")
+        return 0
+
+    # 900 s: the full hook selftest alone takes ~5.5 min (832 cases, 2026-09-29); 300 s timed it out.
+    timeout = int(os.environ.get("RIGOR_RUN_TIMEOUT", "900"))
+    start = time.time()
+    table = signoffs(rigor)
+    rows, bad = [], 0
+    for iid, check in parsed:
+        k = kind(check)
+        if k == "AUTO":
+            t0 = time.time()
+            print(f"… {iid} {check[:110]}", flush=True)
+            try:
+                r = subprocess.run(["bash", "-c", check], cwd=os.environ.get("RIGOR_RUN_CWD") or rigor.parent, stdin=subprocess.DEVNULL,
+                                   capture_output=True, text=True, timeout=timeout)
+                out = (r.stdout + r.stderr).strip()
+                rc, tail = r.returncode, clean(out.splitlines()[-1] if out else "")
+            except subprocess.TimeoutExpired:
+                rc, tail = 124, f"timed out after {timeout}s"
+            status = "PASS" if rc == 0 else "FAIL"
+            rows.append((iid, k, status, str(rc), f"{time.time() - t0:.1f}", check_hash(check), clean(check, 400), tail))
+        else:
+            ev = signed(rigor, iid, check, table) if k in ("HUMAN", "REVIEW") else ""
+            status = "SIGNED" if ev else "OPEN"
+            rows.append((iid, k, status, "-", "0", check_hash(check), clean(check, 400), ev))
+        bad += status in ("FAIL", "OPEN")
+
+    if answers_sha(rigor.read_text()) != answers_sha(text):
+        print("rigor-run: the answers changed while the checks ran; no receipt written. Run again.", file=sys.stderr)
+        return 2
+    receipt = out_dir(rigor) / ".rigor.receipt.tsv"
+    tmp = receipt.with_suffix(".tsv.tmp")
+    with open(tmp, "w") as f:
+        f.write(f"# rigor-receipt v2\t{answers_sha(text)}\t{start:.3f}\t{time.strftime('%Y-%m-%dT%H:%M:%S', time.localtime(start))}\n")
+        f.write("id\tkind\tstatus\trc\tsecs\tcheck_sha\tcheck\tdetail\n")
+        for row in rows:
+            f.write("\t".join(row) + "\n")
+    os.replace(tmp, receipt)
+
+    for iid, k, status, rc, secs, _, check, detail in rows:
+        print(f"{status:6} {iid:4} {k:9} rc={rc:>3}  {check[:80]}" + (f"  → {detail[:80]}" if status != "PASS" and detail else ""))
+    print(f"receipt: {receipt}  ({sum(r[2] in ('PASS', 'SIGNED') for r in rows)}/{len(rows)} green)")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

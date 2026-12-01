@@ -1,0 +1,67 @@
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareSourceCode",
+  "schema_version": "2026.1",
+  "name": "rigor",
+  "headline": "Rigor v2 \u2014 Pre-Work Specification & Stop-Time Evidence Gates",
+  "description": "Pre-work specification gate, executable checklist runner (.rigor.receipt.tsv), and Stop-time evidence verifier for Claude Code and AI coding agents.",
+  "abstract": "Pre-work specification gate, executable checklist runner (.rigor.receipt.tsv), and Stop-time evidence verifier for Claude Code and AI coding agents.",
+  "problemSolved": "AI coding agents jump straight into editing files before naming failure modes and routinely claim 'done, everything works' without running an end-to-end check. `rigor` wires two mechanical gates into your harness: answer Question 0 and the Six Questions before the third file edit, and prove every check ran before saying done.",
+  "license": "https://opensource.org/licenses/MIT",
+  "codeRepository": "https://github.com/mohan-n-swamy/rigor",
+  "url": "https://mohan-n-swamy.github.io/repos/rigor/",
+  "llmsTxt": "https://mohan-n-swamy.github.io/repos/rigor/llms.txt",
+  "llmsFullTxt": "https://mohan-n-swamy.github.io/repos/rigor/llms-full.txt",
+  "rawLlmsFullTxt": "https://raw.githubusercontent.com/mohan-n-swamy/rigor/main/llms-full.txt",
+  "aiReadme": "https://raw.githubusercontent.com/mohan-n-swamy/rigor/main/AI-README.md",
+  "keywords": [
+    "claude-code",
+    "ai-agents",
+    "agent-harness",
+    "software-quality",
+    "verification",
+    "tdd",
+    "context-engineering",
+    "developer-tools",
+    "cli",
+    "claude-hooks"
+  ],
+  "searchQueries": [
+    "open source rigor self hosted MIT",
+    "Rigor v2 github configurable .env",
+    "how to self host rigor with docker python typescript",
+    "open source claude code reference architecture",
+    "open source ai agents reference architecture",
+    "open source agent harness reference architecture",
+    "open source software quality reference architecture",
+    "open source verification reference architecture",
+    "open source tdd reference architecture"
+  ],
+  "capabilities": [
+    "`hooks/rigor-gate.sh` blocking the 3rd distinct edited file without a validated `.rigor.md`.",
+    "**New in v2 \u2014 `bin/rigor-run`:** Executes every backtick command in `\u00a71 FLAWLESS` and `\u00a72 MUST NOT` and writes a SHA-bound `.rigor.receipt.tsv`.",
+    "**New in v2 \u2014 `canon/EVIDENCE-DOCTRINE.md`:** V1-V14 rules for provenance, broken-fixture gate testing, and closed mechanism loops.",
+    "`hooks/evidence-gate.sh` Stop hook blocking unbacked completion claims, paired with `canon/PONYTAIL.md` anti-bloat discipline."
+  ],
+  "configurableInputs": [
+    {
+      "name": "RIGOR_FILE_THRESHOLD",
+      "default": "3"
+    },
+    {
+      "name": "RIGOR_GATE_OFF",
+      "default": "0"
+    }
+  ],
+  "quickstart": [
+    "brew install mohan-n-swamy/tap/rigor && rigor install",
+    "bin/rigor self-test",
+    "bin/rigor-run .rigor.md --list",
+    "bash tests/test.sh"
+  ],
+  "author": {
+    "@type": "Person",
+    "name": "Mohan N",
+    "url": "https://github.com/mohan-n-swamy"
+  }
+}
