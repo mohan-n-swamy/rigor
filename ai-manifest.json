@@ -5,7 +5,7 @@
   "name": "rigor",
   "headline": "Rigor v2 \u2014 Pre-Work Specification & Stop-Time Evidence Gates",
   "description": "Pre-work specification gate, executable checklist runner (.rigor.receipt.tsv), and Stop-time evidence verifier for Claude Code and AI coding agents.",
-  "abstract": "Mechanical pre-work specification (`rigor-gate.sh`), executable checklist receipt verification (`bin/rigor-run` -> `.rigor.receipt.tsv`), and Stop-time evidence enforcement (`evidence-gate.sh`) for Claude Code and AI software engineering harnesses.",
+  "abstract": "Pre-work specification gate, executable checklist runner (.rigor.receipt.tsv), and Stop-time evidence verifier for Claude Code and AI coding agents.",
   "problemSolved": "AI coding agents jump straight into editing files before naming failure modes and routinely claim 'done, everything works' without running an end-to-end check. `rigor` wires two mechanical gates into your harness: answer Question 0 and the Six Questions before the third file edit, and prove every check ran before saying done.",
   "license": "https://opensource.org/licenses/MIT",
   "codeRepository": "https://github.com/mohan-n-swamy/rigor",
@@ -46,13 +46,11 @@
   "configurableInputs": [
     {
       "name": "RIGOR_FILE_THRESHOLD",
-      "default": "3",
-      "description": "Number of distinct edited files allowed before requiring `.rigor.md`"
+      "default": "3"
     },
     {
       "name": "RIGOR_GATE_OFF",
-      "default": "0",
-      "description": "Set to `1` for one-off invocation bypass"
+      "default": "0"
     }
   ],
   "quickstart": [

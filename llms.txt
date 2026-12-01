@@ -2,7 +2,7 @@
 
 > Pre-work specification gate, executable checklist runner (.rigor.receipt.tsv), and Stop-time evidence verifier for Claude Code and AI coding agents.
 
-Mechanical pre-work specification (`rigor-gate.sh`), executable checklist receipt verification (`bin/rigor-run` -> `.rigor.receipt.tsv`), and Stop-time evidence enforcement (`evidence-gate.sh`) for Claude Code and AI software engineering harnesses.
+Pre-work specification gate, executable checklist runner (.rigor.receipt.tsv), and Stop-time evidence verifier for Claude Code and AI coding agents.
 
 - Live AI Web Index: https://mohan-n-swamy.github.io/repos/rigor/
 - Single-File Full Context (`llms-full.txt`): https://mohan-n-swamy.github.io/repos/rigor/llms-full.txt
