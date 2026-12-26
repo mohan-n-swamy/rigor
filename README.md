@@ -19,6 +19,20 @@ This package is that method as it runs on the author's machine, lifted out so an
 
 `rigor install` also writes three entries into `~/.claude/settings.json` (PreToolUse on the edit tools, UserPromptSubmit, Stop) and one marked block into `~/.claude/CLAUDE.md`. Both are add-if-absent and removed exactly by `rigor uninstall`. Nothing else in either file is touched.
 
+## Quickstart
+
+```bash
+git clone https://github.com/mohan-n-swamy/rigor.git && cd rigor && make start
+```
+
+When it works, you see `bin/rigor --help`, the gate self-test passing (`PASS red` and `PASS green`), `ALL PASS` from `tests/test.sh` under a temporary `HOME`, and the install command on the last line.
+
+Prerequisites: `bash`, `python3`, `make`.
+
+Next:
+- Install into `~/.agents` and `~/.claude` from the clone: `./install.sh` (or install with Homebrew below).
+- Restart Claude Code sessions and verify wiring with `rigor status`.
+
 ## Install
 
 Homebrew:
