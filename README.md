@@ -1,5 +1,7 @@
 # rigor
 
+[![Start](https://github.com/mohan-n-swamy/rigor/actions/workflows/start.yml/badge.svg)](https://github.com/mohan-n-swamy/rigor/actions/workflows/start.yml)
+
 Six answers before the work. Evidence before the word "done". A gate for each, wired into Claude Code with one command.
 
 Rigor is not care, thoroughness or attention. Nobody can pass those and nobody can fail them. Rigor is a written method: what the task is for, what flawless looks like, what it must and must not do, which failures you already know, the checklist you call at each step, and how a failed check becomes impossible to miss. Answered before the first edit, run during the work, checkable by anyone. The article: [Rigor as an Algorithm](https://turiya.beehiiv.com/p/rigor-as-an-algorithm).
