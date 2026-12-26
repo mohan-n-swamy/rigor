@@ -1,5 +1,7 @@
 # rigor
 
+[![Start](https://github.com/mohan-n-swamy/rigor/actions/workflows/start.yml/badge.svg)](https://github.com/mohan-n-swamy/rigor/actions/workflows/start.yml)
+
 Six answers before the work. Evidence before the word "done". A gate for each, wired into Claude Code with one command.
 
 Rigor is not care, thoroughness or attention. Nobody can pass those and nobody can fail them. Rigor is a written method: what the task is for, what flawless looks like, what it must and must not do, which failures you already know, the checklist you call at each step, and how a failed check becomes impossible to miss. Answered before the first edit, run during the work, checkable by anyone. The article: [Rigor as an Algorithm](https://turiya.beehiiv.com/p/rigor-as-an-algorithm).
@@ -18,6 +20,20 @@ This package is that method as it runs on the author's machine, lifted out so an
 | `canon/PONYTAIL.md` | `~/.agents/PONYTAIL.md`, imported from `~/.claude/CLAUDE.md` | The counterweight. Rigor without it runs away on its own trip: the ladder (does it need to exist, is it already here, stdlib, native, one line, minimum) keeps the answers small. Hook-free copy of [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail), MIT. |
 
 `rigor install` also writes three entries into `~/.claude/settings.json` (PreToolUse on the edit tools, UserPromptSubmit, Stop) and one marked block into `~/.claude/CLAUDE.md`. Both are add-if-absent and removed exactly by `rigor uninstall`. Nothing else in either file is touched.
+
+## Quickstart
+
+```bash
+git clone https://github.com/mohan-n-swamy/rigor.git && cd rigor && make start
+```
+
+When it works, you see `bin/rigor --help`, the gate self-test passing (`PASS red` and `PASS green`), `ALL PASS` from `tests/test.sh` under a temporary `HOME`, and the install command on the last line.
+
+Prerequisites: `bash`, `python3`, `make`.
+
+Next:
+- Install into `~/.agents` and `~/.claude` from the clone: `./install.sh` (or install with Homebrew below).
+- Restart Claude Code sessions and verify wiring with `rigor status`.
 
 ## Install
 

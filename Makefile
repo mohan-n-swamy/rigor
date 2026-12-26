@@ -1,7 +1,19 @@
 VERSION := $(shell cat VERSION)
 ZIP := dist/rigor-v$(VERSION).zip
 
-.PHONY: test dist clean
+.PHONY: start test dist clean
+
+.env:
+	cp .env.example .env
+
+start: .env
+	@tmp_home="$(CURDIR)/.tmp-start-home"; \
+	rm -rf "$$tmp_home"; mkdir -p "$$tmp_home"; \
+	trap 'rm -rf "$$tmp_home"' EXIT; \
+	HOME="$$tmp_home" bash bin/rigor --help && \
+	HOME="$$tmp_home" bash bin/rigor self-test && \
+	HOME="$$tmp_home" bash tests/test.sh && \
+	echo "Install into ~/.agents and ~/.claude: ./install.sh"
 
 test:
 	bash tests/test.sh
